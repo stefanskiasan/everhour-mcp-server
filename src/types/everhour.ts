@@ -67,6 +67,12 @@ export interface EverHourProject {
   favorite?: boolean;
 }
 
+export interface EverHourTaskEstimate {
+  type: 'overall' | 'users';
+  total: number;
+  users?: Record<string, number>;
+}
+
 export interface EverHourTask {
   id: string;
   name: string;
@@ -92,6 +98,7 @@ export interface EverHourTask {
     today: number;
     week: number;
   };
+  estimate?: EverHourTaskEstimate;
   createdAt: string;
   updatedAt: string;
 }

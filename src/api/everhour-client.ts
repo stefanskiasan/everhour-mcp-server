@@ -3,6 +3,7 @@ import {
   EverHourClient,
   EverHourProject,
   EverHourTask,
+  EverHourTaskEstimate,
   EverHourTimeRecord,
   EverHourTimer,
   EverHourUser,
@@ -124,10 +125,24 @@ export class EverHourApiClient {
     return response.data;
   }
 
-  async updateTaskEstimate(id: string, estimate: number): Promise<EverHourTask> {
-    const response: AxiosResponse<EverHourTask> = await this.client.put(`/tasks/${id}/estimate`, {
-      estimate
-    });
+  async updateTaskEstimate(
+    id: string,
+    estimate: number,
+    type: 'overall' | 'users' = 'overall',
+    users?: Record<string, number>
+  ): Promise<EverHourTaskEstimate> {
+    // The Everhour API expects a discriminated payload: `type` selects the
+    // estimate variant and `total` carries the seconds. Sending `{ estimate }`
+    // fails with "discriminator field name \"type\" ... was not found".
+    const payload: Record<string, unknown> =
+      type === 'users'
+        ? { type, users: users ?? {} }
+        : { type, total: estimate };
+
+    const response: AxiosResponse<EverHourTaskEstimate> = await this.client.put(
+      `/tasks/${id}/estimate`,
+      payload
+    );
     return response.data;
   }
 

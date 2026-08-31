@@ -21,7 +21,9 @@ const GetTasksForProjectSchema = z.object({
 
 const UpdateTaskEstimateSchema = z.object({
   id: z.string(),
-  estimate: z.number().positive('Estimate must be positive'),
+  estimate: z.number().nonnegative('Estimate must be zero or positive'),
+  type: z.enum(['overall', 'users']).optional(),
+  users: z.record(z.string(), z.number().nonnegative()).optional(),
 });
 
 const DeleteTaskEstimateSchema = z.object({
@@ -175,17 +177,31 @@ export const taskExtensionTools: MCPTools = {
         },
         estimate: {
           type: 'number',
-          description: 'Estimate in seconds',
+          description: 'Estimate in seconds (used when type is "overall")',
+        },
+        type: {
+          type: 'string',
+          enum: ['overall', 'users'],
+          description: 'Estimate variant. Defaults to "overall".',
+        },
+        users: {
+          type: 'object',
+          additionalProperties: { type: 'number' },
+          description: 'Per-user estimates in seconds, keyed by user ID. Required when type is "users".',
         },
       },
       required: ['id', 'estimate'],
     },
     handler: async (client: EverHourApiClient, args: any) => {
-      const { id, estimate } = UpdateTaskEstimateSchema.parse(args);
-      
+      const { id, estimate, type, users } = UpdateTaskEstimateSchema.parse(args);
+
       try {
-        const task = await client.updateTaskEstimate(id, estimate);
-        
+        // The API echoes back the estimate object, not the task, so fetch the
+        // task separately to report which task was changed.
+        const result = await client.updateTaskEstimate(id, estimate, type ?? 'overall', users);
+        const task = await client.getTask(id).catch(() => null);
+        const total = result?.total ?? estimate;
+
         return {
           content: [
             {
@@ -193,14 +209,17 @@ export const taskExtensionTools: MCPTools = {
               text: JSON.stringify({
                 success: true,
                 task: {
-                  id: task.id,
-                  name: task.name,
-                  estimate: estimate,
-                  estimateFormatted: client.formatTime(estimate),
-                  project: task.project,
-                  updatedAt: task.updatedAt,
+                  id,
+                  name: task?.name,
+                  project: task?.project,
                 },
-                message: `Task estimate updated to ${client.formatTime(estimate)}`,
+                estimate: {
+                  type: result?.type ?? type ?? 'overall',
+                  total,
+                  totalFormatted: client.formatTime(total),
+                  users: result?.users,
+                },
+                message: `Task estimate updated to ${client.formatTime(total)}`,
               }, null, 2),
             },
           ],
